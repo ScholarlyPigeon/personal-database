@@ -56,8 +56,19 @@ function initArchive(){
    const body=el('div','pi-history-body');
    (Array.isArray(record.items)?record.items:[]).forEach((entry,i)=>{
     const row=el('label','pi-history-entry');const checkbox=el('input');checkbox.type='checkbox';checkbox.checked=!!entry.done;
-    checkbox.addEventListener('change',()=>{const all=read(ARCHIVE_KEY,[]);const match=all.find(x=>x.id===record.id);if(match?.items?.[i]){match.items[i].done=checkbox.checked;save(ARCHIVE_KEY,all);row.classList.toggle('done',checkbox.checked);}});
+    checkbox.addEventListener('change',()=>{const all=read(ARCHIVE_KEY,[]);const match=all.find(x=>x.id===record.id);if(match?.items?.[i]){window.PISetCompletedV14(match.items[i],checkbox.checked);save(ARCHIVE_KEY,all);row.classList.toggle('done',checkbox.checked);}});
     row.classList.toggle('done',checkbox.checked);row.append(checkbox,el('span','',entry.text||''));body.append(row);
+    if(entry.kind==='note'){
+     const details=String(entry.details||'').trim();
+     if(details&&!String(entry.text||'').endsWith('\n\n'+details))body.append(el('div','pi-history-text',details));
+     (Array.isArray(entry.subtasks)?entry.subtasks:[]).forEach((sub,j)=>{
+      const line=el('label','pi-history-entry');line.style.marginLeft='1rem';
+      const check=el('input');check.type='checkbox';check.checked=!!sub.done;
+      line.classList.toggle('done',check.checked);
+      check.addEventListener('change',()=>{const all=read(ARCHIVE_KEY,[]);const match=all.find(x=>x.id===record.id);const target=match?.items?.[i]?.subtasks?.[j];if(target){window.PISetCompletedV14(target,check.checked);save(ARCHIVE_KEY,all);line.classList.toggle('done',check.checked);}});
+      line.append(check,el('span','',sub.text||''));body.append(line);
+     });
+    }
    });card.append(top,body);dayList.append(card);
   });
   if(!items.length)itemList.append(el('p','pi-muted','Archived thoughts and completed items will appear here.'));

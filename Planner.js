@@ -10,21 +10,48 @@
    const date = new Date(year, mm, 1, 12);
    return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
  };
- const read = (key, fallback=[]) => {
+ const pastDay = key => /^pi-calendar-day-\d{4}-\d{2}-\d{2}$/.test(key) && key.slice(16)<today();
+ const readRaw = (key, fallback=[]) => {
    const raw = localStorage.getItem(key);
    if (raw === null) return fallback;
    const value = JSON.parse(raw);
    if (!Array.isArray(value)) throw new Error('Saved list has an unexpected format.');
    return value;
  };
- const write = (key,value) => localStorage.setItem(key,JSON.stringify(value));
+ const archiveForEdit = () => readRaw(ARCHIVE_STORAGE_KEY);
+ const recordsForDay = (records,date) => records.filter(r=>r.recordType==='day'&&r.originalDate===date);
+ // Old snapshots appended category details to the title. Recover the original
+ // title for editing when the exact legacy suffix is present.
+ const editableItem = item => {
+   const copy={...item};
+   const details=String(copy.details||'').trim();
+   if(copy.kind==='note'&&details&&String(copy.text).endsWith('\n\n'+details))copy.text=copy.text.slice(0,-details.length-2);
+   return copy;
+ };
+ const read = (key,fallback=[]) => {
+   const active=readRaw(key,fallback);
+   if(!pastDay(key))return active;
+   const date=key.slice(16);
+   return [...recordsForDay(archiveForEdit(),date).flatMap(r=>r.items||[]),...active].map(editableItem);
+ };
+ const write = (key,value) => {
+   if(!pastDay(key)){localStorage.setItem(key,JSON.stringify(value));return;}
+   const date=key.slice(16),records=archiveForEdit(),matches=recordsForDay(records,date);
+   const existing=matches[0];
+   const next=records.filter(r=>!matches.includes(r)||r===existing);
+   if(existing){existing.items=value;existing.lastArchivedAt=new Date().toISOString();}
+   else if(value.length)next.unshift({id:'day-'+date,recordType:'day',originalDate:date,displayLabel:'',items:value,archivedAt:new Date().toISOString()});
+   // Commit the historical record first; never leave a second active copy.
+   saveArchiveRecords(next,false);
+   localStorage.removeItem(key);
+ };
  const safe = fn => { try { return fn(); } catch(e) { console.error(e); alert('This change could not be saved. Your existing data is still available; please download a backup and check browser storage.'); } };
  const el = (tag,cls,text) => { const n=document.createElement(tag); if(cls)n.className=cls; if(text!==undefined)n.textContent=text; return n; };
  const button = (text,title,fn) => {const b=el('button','planner-action',text);b.type='button';b.title=title;b.setAttribute('aria-label',title);b.onclick=()=>safe(fn);return b;};
  const labelMonth = key => new Date(key+'-01T12:00:00').toLocaleDateString(undefined,{month:'long',year:'numeric'});
  const datesOfMonth = key => {const d=new Date(key+'-01T12:00:00'), dates=[];while(makeLocalIsoDate(d).startsWith(key)){dates.push(makeLocalIsoDate(d));d.setDate(d.getDate()+1);}return dates;};
  function dayItems(date) {
-   const current=read('pi-calendar-day-'+date);
+   const current=readRaw('pi-calendar-day-'+date);
    const historical=readArchiveRecords().filter(r=>r.recordType==='day'&&r.originalDate===date).flatMap(r=>r.items||[]);
    return [...historical,...current];
  }
@@ -92,10 +119,9 @@
    const entry=src.subtasks[i];const bucket=destParent?(destParent.subtasks ||= []):dest;
    if(bucket.some(x=>x.id===entry.id))return false;
    src.subtasks.splice(i,1);bucket.push(entry);
-   const originalSource=localStorage.getItem(from.key),originalDest=localStorage.getItem(to.key);
+   const originals=new Map([from.key,to.key,ARCHIVE_STORAGE_KEY].map(key=>[key,localStorage.getItem(key)]));
    try {write(to.key,dest);if(from.key!==to.key)write(from.key,source);}catch(e){
-     if(originalSource===null)localStorage.removeItem(from.key);else localStorage.setItem(from.key,originalSource);
-     if(from.key!==to.key){if(originalDest===null)localStorage.removeItem(to.key);else localStorage.setItem(to.key,originalDest);}return false;
+     for(const [key,raw] of originals){if(raw===null)localStorage.removeItem(key);else localStorage.setItem(key,raw);}return false;
    }
    renderDays();if(dayDialog.open)fillDayDialog();showSaved();return true;
  };
@@ -103,7 +129,7 @@
  document.addEventListener('dragstart',e=>{
    const line=e.target.closest?.('.planner-category-line');
    const group=line?.closest('.planner-category');
-   if(!group||!line?.dataset.piSubtaskId||!e.target.closest('.planner-category-drag'))return;
+   if(historical||!group||!line?.dataset.piSubtaskId||!e.target.closest('.planner-category-drag')?.draggable)return;
    plannerDragSource={key:'pi-calendar-day-'+group.dataset.piDate,parentId:group.dataset.piCategoryId,itemId:line.dataset.piSubtaskId};
  },true);
  const plannerDest=target=>{
@@ -135,8 +161,8 @@
  function getDayEntries(date){
    if(historical)return (snapshot?.days.find(d=>d.date===date)?.items||[]).map(item=>({item,index:-1,readonly:true}));
    const archived=readArchiveRecords().filter(r=>r.recordType==='day'&&r.originalDate===date).flatMap(r=>r.items||[]).map(item=>({item,index:-1,readonly:true}));
-   const past=date<today();
-   const active=read('pi-calendar-day-'+date).map((item,index)=>({item,index,readonly:past}));
+   if(date<today())return sortedEntries(read('pi-calendar-day-'+date).map((item,index)=>({item,index,readonly:false})));
+   const active=read('pi-calendar-day-'+date).map((item,index)=>({item,index,readonly:false}));
    return sortedEntries([...archived,...active]);
  }
  function updateList(key,index,fn){
@@ -301,7 +327,7 @@
        const text=field.value.trim();if(!text)return;
        updateList(key,index,items=>{
          if(!Array.isArray(items[index].subtasks))items[index].subtasks=[];
-         items[index].subtasks.push({id:archiveId('sub'),text,done:false,date:today(),createdAt:new Date().toISOString()});
+         items[index].subtasks.push({id:archiveId('sub'),text,done:false,date:key.startsWith('pi-calendar-day-')?key.slice(16):today(),createdAt:new Date().toISOString()});
        });
      });};
      content.append(addForm);
@@ -419,7 +445,7 @@
  }
  function fillDayDialog(){
    if(!selectedDate)return;
-   const date=selectedDate, readonly=!!historical||date<today();
+   const date=selectedDate, readonly=!!historical;
    const title=new Date(date+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
    const close=button('×','Close day',()=>dayDialog.close());close.classList.add('planner-dialog-close');
    const header=el('div','planner-dialog-header');header.append(el('h2','',title),close);
@@ -428,7 +454,7 @@
    entries.forEach(({item,index,readonly:entryReadonly})=>list.append(row(item,index,'pi-calendar-day-'+date,readonly||entryReadonly)));
    dayDialog.replaceChildren(header,list);
    if(!readonly){const form=makeDayForm(date);form.classList.add('planner-dialog-form');dayDialog.append(form);}
-   else dayDialog.append(el('p','planner-dialog-readonly','Past days and archived entries are read only.'));
+   else dayDialog.append(el('p','planner-dialog-readonly','Archived months are read only.'));
  }
  function openDay(date){
    document.querySelectorAll('.planner-day-input').forEach(n=>drafts.set(n.dataset.date,n.value));
@@ -453,7 +479,7 @@
      for(let i=0;i<offset;i++){const empty=el('div','planner-blank');empty.setAttribute('aria-hidden','true');grid.append(empty);}
    }
    dates.forEach(date=>{
-     const readonly=!!historical||date<today();
+     const readonly=!!historical;
      const card=el('section','planner-day'+(date===today()?' is-today':'')+(date<today()?' is-past':''));card.dataset.date=date;
      const d=new Date(date+'T12:00:00');const h=el('h3');h.append(el('span','',d.toLocaleDateString(undefined,{weekday:'short'})),el('strong','',String(d.getDate())));if(date===today())h.append(el('span','planner-today','Today'));card.append(h);
     const list=el('div','planner-day-items');const entries=getDayEntries(date);
@@ -494,7 +520,7 @@
  function refreshDate(){safe(()=>{
    if(today()===dateStamp)return;
    // Draft is already saved under the old month's key before rollover.
-   archiveExpiredDayLists();archiveMonths();dateStamp=today();currentMonth=kind==='next-month'?followingMonth(month()):month();restoreDraft();renderNotes();renderDays();
+   archiveExpiredDayLists();archiveMonths();if(dayDialog.open)dayDialog.close();dateStamp=today();currentMonth=kind==='next-month'?followingMonth(month()):month();restoreDraft();renderNotes();renderDays();
  });}
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDate();});
  setInterval(refreshDate,30000);
