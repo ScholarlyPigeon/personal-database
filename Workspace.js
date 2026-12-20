@@ -99,6 +99,12 @@ function initArchive(){
    head.append(toggle,heading,del);
    const body=el('div','pi-history-body');body.id=detailsId;
    body.append(el('div','pi-history-text',record.text||''));
+   const attachments=window.PILongformAttachments;
+   if(record.source==='Longform'&&attachments&&attachments.has(attachments.normalize(record.metadata))){
+     const collection=el('div','lf-archive-attachments');
+     body.append(collection);
+     attachments.mount(collection,{get:()=>attachments.normalize(record.metadata)});
+   }
    const meta=el('small','pi-muted','archived '+dateLabel(record.archivedAt));
    body.append(meta);
    card.append(head,body);itemList.append(card);

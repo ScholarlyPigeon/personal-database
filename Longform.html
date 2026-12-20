@@ -7,9 +7,10 @@
 <title>Longform · Personal Intranet</title>
 <link rel="stylesheet" href="Core.css?v=20261101-v21-3"/>
 <script defer="" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="CloudSync.js?v=20261101-v21-3"></script>
+<script defer src="CloudSync.js?v=20261220-v31"></script>
 <script defer src="Activity.js?v=20261101-v21-3"></script>
-<script defer src="Script.js?v=20261220-v30"></script>
+<script defer src="LongformAttachments.js?v=20261220-v31"></script>
+<script defer src="Script.js?v=20261220-v31"></script>
 <style>
         /* =========================================================
            LONGFORM V7 — NOTE TITLES + MOBILE CONTAINMENT
@@ -232,9 +233,9 @@
 
 <script defer src="Planner.js?v=20261206-v29-6"></script>
 
-<script defer src="Workspace.js?v=20261220-v30"></script>
+<script defer src="Workspace.js?v=20261220-v31"></script>
 
-<script defer src="UI.js?v=20261220-v30"></script>
+<script defer src="UI.js?v=20261220-v31"></script>
 
 
 
@@ -274,6 +275,7 @@
 <script defer src="V28_1Navigation.js?v=20261220-v30"></script>
 <link rel="stylesheet" href="LongformRestored.css?v=20261220-v30"/>
 <link rel="stylesheet" href="EnchantedEvergreen.css?v=20261220-v30"/>
+<link rel="stylesheet" href="LongformAttachments.css?v=20261220-v31"/>
 </head>
 <body data-default-theme="green">
 <div class="longform-page" id="longformApp">
@@ -326,18 +328,9 @@
 </div>
 <input aria-label="Longform note title" autocomplete="off" class="longform-title-input" data-collapse-body="" id="longformTitleInput" maxlength="180" placeholder="Title this note…" type="text"/>
 <div aria-multiline="true" class="longform-input" contenteditable="true" data-collapse-body="" data-placeholder="Stay here as long as the thought needs. Enter always makes a new line." id="longformInput" role="textbox"></div>
-<details class="longform-attachment" data-collapse-body="">
-<summary>optional image / clickable link</summary>
-<div class="longform-attachment-fields">
-<label>
-<span>image URL</span>
-<input id="longformImageUrl" placeholder="https://.../image.jpg" type="url"/>
-</label>
-<label>
-<span>click-through URL</span>
-<input id="longformLinkUrl" placeholder="https://..." type="url"/>
-</label>
-</div>
+<details class="longform-attachment" id="longformAttachmentsDetails" data-collapse-body="">
+<summary>Attachments · resources &amp; images</summary>
+<div id="longformComposerAttachments"></div>
 </details>
 <div class="longform-submit-row" data-collapse-body="">
 <div class="longform-submit-note">Enter creates a new line · click Save thought when ready</div>
@@ -545,56 +538,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         writeTitles(titles);
-    });
-
-    /*
-       Script.js owns the actual note creation. We take a snapshot during
-       capture phase, then after its normal save handler runs we find the
-       newly-created id and attach the title to that id.
-    */
-    let pendingSave = null;
-
-    function armTitleForSave() {
-        const state = readLongformState();
-
-        pendingSave = {
-            title: cleanOneLine(titleInput.value),
-            beforeIds: new Set(
-                state.entries
-                    .filter(entry => entry && typeof entry.id === "string")
-                    .map(entry => entry.id)
-            )
-        };
-    }
-
-    function finishTitleSave() {
-        if (!pendingSave) return;
-
-        const state = readLongformState();
-        const created = state.entries.find(entry => (
-            entry &&
-            typeof entry.id === "string" &&
-            !pendingSave.beforeIds.has(entry.id)
-        ));
-
-        if (created) {
-            const titles = readTitles();
-
-            if (pendingSave.title) {
-                titles[created.id] = pendingSave.title;
-                writeTitles(titles);
-            }
-
-            titleInput.value = "";
-            queueDecorate();
-        }
-
-        pendingSave = null;
-    }
-
-    saveButton.addEventListener("click", () => { if (!bodyInput.dataset.longformEditingId) armTitleForSave(); }, true);
-    saveButton.addEventListener("click", () => {
-        setTimeout(finishTitleSave, 0);
     });
 
     titleInput.addEventListener("keydown", event => {

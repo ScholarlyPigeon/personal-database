@@ -6408,8 +6408,46 @@ if (document.getElementById("longformApp")) {
         longformSectionChoice.value = [...longformSectionChoice.options].some(o=>o.value===selected) ? selected : LONGFORM_UNSORTED;
     }
     const longformDate = document.getElementById("longformDate");
-    const longformImageUrl = document.getElementById("longformImageUrl");
-    const longformLinkUrl = document.getElementById("longformLinkUrl");
+    const attach=window.PILongformAttachments;
+    const attachmentsDetails=document.getElementById("longformAttachmentsDetails");
+    const composerAttachmentsRoot=document.getElementById("longformComposerAttachments");
+    let composerAttachments=attach.empty();
+    let composerAttachmentController;
+    function setComposerAttachments(value,announce=true) {
+        const previous=composerAttachments;
+        composerAttachments=attach.normalize({attachments:value});
+        try{
+            if(announce)window.PILongformDraft?.save?.();
+        }catch(error){composerAttachments=previous;throw error;}
+        if(attach.has(composerAttachments))attachmentsDetails.open=true;
+    }
+    window.PILongformComposer={
+        get:()=>composerAttachments,
+        restore:(record)=>{
+            setComposerAttachments(attach.normalize(record),false);
+            if(record?.editingId && longformState.entries.some(x=>x.id===record.editingId)){
+                editingLongformEntryId=record.editingId;
+                longformInput.dataset.longformEditingId=record.editingId;
+                saveLongformEntry.textContent='Update thought';
+            }
+            composerAttachmentController?.refresh();
+        },
+        editingId:()=>editingLongformEntryId
+    };
+    function mountSavedAttachments(root,entry,editor){
+        const find=()=>longformState.entries.find(x=>x.id===entry.id);
+        const controller=attach.mount(root,{
+            get:()=>attach.normalize(find()||entry),
+            set:next=>{
+                const current=find();if(!current)throw Error("This saved note is no longer available.");
+                const before={...current};
+                attach.assign(current,next);
+                try{saveLongformState(false);showSaved();}catch(error){Object.keys(current).forEach(k=>delete current[k]);Object.assign(current,before);throw Error("The attachment could not be saved. Your previous note was kept.");}
+            }
+        });
+        editor?.addEventListener('paste',controller.paste,true);
+        return controller;
+    }
     const saveLongformEntry = document.getElementById("saveLongformEntry");
     const longformFilters = document.getElementById("longformFilters");
     const manageLongformCategories = document.getElementById("manageLongformCategories");
@@ -6667,19 +6705,15 @@ if (document.getElementById("longformApp")) {
     }
 
     function editLongformMedia(entry) {
-        const image = window.prompt("Image URL (leave blank to clear):", entry.imageUrl || "");
-        if (image === null) return;
-        const link = window.prompt("Where should the image open when clicked? Leave blank for no click-through link:", entry.linkUrl || "");
-        if (link === null) return;
-        entry.imageUrl = image.trim();
-        entry.linkUrl = link.trim();
-        saveLongformState(false);
-        renderLongformEntries();
-        showSaved();
+        popLongformEntry(entry);
     }
 
     // One shared edit action is used by the saved-note menu and the pop-out.
     function editLongformInComposer(entry) {
+        if(composerAttachmentController?.busy){alert("Please wait for the image upload to finish.");return false;}
+        if(editingLongformEntryId!==entry.id && (longformInput.innerText.trim() || document.getElementById('longformTitleInput').value.trim() || attach.has(composerAttachments))){
+            if(!confirm("Replace the current unsaved composer draft with this saved thought?"))return false;
+        }
         editingLongformEntryId = entry.id;
         longformInput.dataset.longformEditingId = entry.id;
         let titles={};
@@ -6689,16 +6723,18 @@ if (document.getElementById("longformApp")) {
         longformInput.innerHTML=window.PIInlineRich?.cleanHTML(
             entry.html || longformPlainTextToHtml(entry.text)) || '';
         longformDate.value=entry.date||'';
-        longformImageUrl.value=entry.imageUrl||'';
-        longformLinkUrl.value=entry.linkUrl||'';
+        setComposerAttachments(attach.normalize(entry),false);
+        composerAttachmentController.refresh();
         longformSectionChoice.value=longformSectionForEntry(entry.id);
         saveLongformEntry.textContent='Update thought';
+        window.PILongformDraft?.save?.();
         // The composer stays inline. Focus it without stealing focus from a
         // dialog that is still closing, then scroll into view.
         requestAnimationFrame(()=>{
             longformInput.closest('.longform-composer')?.scrollIntoView({block:'nearest',behavior:'smooth'});
             longformInput.focus({preventScroll:true});
         });
+        return true;
     }
 
     // V23: edit one saved thought in its own live pop-out without cloning its record.
@@ -6733,12 +6769,12 @@ if (document.getElementById("longformApp")) {
         close.textContent = '×';
         close.title = 'Close expanded note';
         close.setAttribute('aria-label','Close expanded note');
-        close.addEventListener('click', () => dialog.close());
+        close.addEventListener('click', () => {if(!attachmentController?.busy)dialog.close();});
         const composer = document.createElement('button');
         composer.type='button';composer.className='pi-longform-dialog-composer';
         composer.textContent='✎ Edit in composer';
         composer.title='Continue editing this thought in the Longform composer';
-        composer.addEventListener('click',()=>{editLongformInComposer(entry);dialog.close();});
+        composer.addEventListener('click',()=>{if(attachmentController?.busy)return;if(editLongformInComposer(entry)!==false)dialog.close();});
         header.append(heading,composer,close);
         const info = document.createElement('div');
         info.className = 'pi-longform-dialog-info';
@@ -6760,17 +6796,17 @@ if (document.getElementById("longformApp")) {
             saveLongformState(false);
             window.showSaved?.();
         });
-        if(entry.imageUrl){
-            const img=document.createElement('img');img.className='pi-longform-dialog-image';
-            img.alt='Thought image';img.src=entry.imageUrl;img.loading='lazy';
-            dialog.append(header,info,img,editor);
-        } else dialog.append(header,info,editor);
+        const attachmentRoot=document.createElement('div');
+        const attachmentController=mountSavedAttachments(attachmentRoot,entry,editor);
+        dialog.append(header,info,editor,attachmentRoot);
+        dialog.addEventListener('cancel',event=>{if(attachmentController.busy)event.preventDefault();});
         dialog.addEventListener('close',()=>{
+            attachmentController.dispose();
             dialog.remove();
             renderLongformEntries();
             window.PIItemColors?.refresh?.();
         });
-        dialog.addEventListener('click', event=>{if(event.target===dialog)dialog.close();});
+        dialog.addEventListener('click', event=>{if(event.target===dialog&&!attachmentController.busy)dialog.close();});
         document.body.append(dialog);
         dialog.showModal();
         editor.focus();
@@ -6876,8 +6912,8 @@ if (document.getElementById("longformApp")) {
             const mediaEdit = document.createElement("button");
             mediaEdit.type = "button";
             mediaEdit.className = "longform-tool-button";
-            mediaEdit.textContent = entry.imageUrl || entry.linkUrl ? "◎ edit image / link" : "◎ add image / link";
-            mediaEdit.title = "Set image / clickable link";
+            mediaEdit.textContent = "◎ Resources & images";
+            mediaEdit.title = "Manage this thought’s resources and images";
             mediaEdit.addEventListener("click", () => editLongformMedia(entry));
 
             const archive = document.createElement("button");
@@ -6886,8 +6922,9 @@ if (document.getElementById("longformApp")) {
             archive.textContent = "↘ archive";
             archive.title = "Archive into Archive & Patterns";
             archive.addEventListener("click", () => {
+                if(attach.isUploading()){alert("Please wait for the image upload to finish.");return;}
                 const archived = archiveManualItem({
-                    text: [String((JSON.parse(localStorage.getItem("pi-longform-titles-v1") || "{}"))[entry.id] || ""),entry.text].filter(Boolean).join("\n\n"),
+                    text: [String((JSON.parse(localStorage.getItem("pi-longform-titles-v1") || "{}"))[entry.id] || ""),entry.text].filter(Boolean).join("\n\n") || "Untitled thought",
                     source: "Longform",
                     context: categoryLabel(entry.category),
                     originalDate: entry.date,
@@ -6915,6 +6952,7 @@ if (document.getElementById("longformApp")) {
             remove.textContent = "× delete";
             remove.title = "Delete entry";
             remove.addEventListener("click", () => {
+                if(attach.isUploading()){alert("Please wait for the image upload to finish.");return;}
                 longformState.entries = longformState.entries.filter(item => item.id !== entry.id);
                 expandedLongformIds.delete(entry.id);
                 removeLongformSectionAssignment(entry.id);
@@ -6989,29 +7027,7 @@ if (document.getElementById("longformApp")) {
             });
 
             const body = document.createElement("div");
-            body.className = `longform-entry-body${entry.imageUrl ? " has-media" : ""}`;
-
-            if (entry.imageUrl) {
-                const media = document.createElement(entry.linkUrl ? "a" : "div");
-                media.className = "longform-entry-media";
-                if (entry.linkUrl) {
-                    media.href = entry.linkUrl;
-                    media.target = "_blank";
-                    media.rel = "noopener noreferrer";
-                    media.title = "Open linked page";
-                }
-                const img = document.createElement("img");
-                img.src = entry.imageUrl;
-                img.alt = "Linked note image";
-                img.loading = "lazy";
-                img.addEventListener("error", () => {
-                    media.classList.add("image-error");
-                    img.remove();
-                    media.textContent = "image unavailable";
-                });
-                media.appendChild(img);
-                body.appendChild(media);
-            }
+            body.className = "longform-entry-body";
 
             const text = document.createElement("div");
             text.className = "longform-entry-text expanded";
@@ -7026,14 +7042,10 @@ if (document.getElementById("longformApp")) {
             });
             body.appendChild(text);
 
-            if (entry.linkUrl && !entry.imageUrl) {
-                const link = document.createElement("a");
-                link.className = "longform-link-chip";
-                link.href = entry.linkUrl;
-                link.target = "_blank";
-                link.rel = "noopener noreferrer";
-                link.textContent = "↗ linked reference";
-                body.appendChild(link);
+            if(expanded){
+                const attachmentRoot=document.createElement('div');
+                body.append(attachmentRoot);
+                mountSavedAttachments(attachmentRoot,entry,text);
             }
 
             card.append(top, summary, body);
@@ -7297,45 +7309,52 @@ if (document.getElementById("longformApp")) {
     }
 
     function submitLongformEntry() {
+        if(composerAttachmentController?.busy){alert("Please wait for the image upload to finish.");return;}
         const text = longformInput.innerText.trim();
         const html = window.PIInlineRich?.cleanHTML(longformInput.innerHTML.trim())||longformInput.innerHTML.trim();
-        if (!text) { longformInput.focus(); return; }
+        const titleField=document.getElementById('longformTitleInput');
+        const title=titleField.value.replace(/\s+/g,' ').trim().slice(0,180);
+        if (!text&&!title&&!attach.has(composerAttachments)) { longformInput.focus(); return; }
         const dest=longformSectionChoice?.value||LONGFORM_UNSORTED;
-        const safeDest=dest===LONGFORM_UNSORTED || longformSections.sections.some(section=>section.id===dest)
-            ? dest : LONGFORM_UNSORTED;
-        const editing=editingLongformEntryId && longformState.entries.find(item=>item.id===editingLongformEntryId);
-        if(editing){
-            Object.assign(editing,{text,html,date:longformDate.value||makeLocalIsoDate(),imageUrl:longformImageUrl.value.trim(),linkUrl:longformLinkUrl.value.trim()});
-            longformSections.assignments[editing.id]=safeDest;
-            const titleField=document.getElementById('longformTitleInput');
-            const titles=JSON.parse(localStorage.getItem('pi-longform-titles-v1')||'{}');
-            if(titleField.value.trim())titles[editing.id]=titleField.value.trim();
-            else delete titles[editing.id];
-            localStorage.setItem('pi-longform-titles-v1',JSON.stringify(titles));
-        } else {
-            const id=longformId();
-            longformState.entries.unshift({
-                id, text, html,
-                category: longformCategories.some(item=>item.id===longformCategory.value)
-                    ?longformCategory.value:(longformCategories[0]?.id||'misc'),
-                date:longformDate.value||makeLocalIsoDate(),done:false,createdAt:new Date().toISOString(),
-                imageUrl:longformImageUrl.value.trim(),linkUrl:longformLinkUrl.value.trim(),pinned:false
-            });
-            longformSections.assignments[id]=safeDest;
+        const safeDest=dest===LONGFORM_UNSORTED || longformSections.sections.some(section=>section.id===dest)?dest:LONGFORM_UNSORTED;
+        const stateBefore=JSON.stringify(longformState),sectionsBefore=JSON.stringify(longformSections);
+        const titleKey='pi-longform-titles-v1';
+        const oldStorage=new Map([LONGFORM_STORAGE_KEY,LONGFORM_SECTIONS_KEY,titleKey].map(key=>[key,localStorage.getItem(key)]));
+        try {
+            const titles=JSON.parse(localStorage.getItem(titleKey)||'{}');
+            if(!titles||typeof titles!=='object'||Array.isArray(titles))throw Error("Invalid title map");
+            let entry=editingLongformEntryId && longformState.entries.find(item=>item.id===editingLongformEntryId);
+            if(!entry){
+                entry={id:longformId(),category:longformCategories.some(item=>item.id===longformCategory.value)?longformCategory.value:(longformCategories[0]?.id||'misc'),done:false,createdAt:new Date().toISOString(),pinned:false};
+                longformState.entries.unshift(entry);
+            }
+            Object.assign(entry,{text,html,date:longformDate.value||makeLocalIsoDate()});
+            attach.assign(entry,composerAttachments);
+            longformSections.assignments[entry.id]=safeDest;
+            if(title)titles[entry.id]=title;else delete titles[entry.id];
+            saveLongformState(false);saveLongformSections(false);localStorage.setItem(titleKey,JSON.stringify(titles));
+        }catch(error){
+            for(const [key,old] of oldStorage){try{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);}catch{}}
+            longformState=JSON.parse(stateBefore);longformSections=JSON.parse(sectionsBefore);
+            alert("Could not save the thought. Your composer draft and attachments have been kept.");return;
         }
-        editingLongformEntryId=null;
-        delete longformInput.dataset.longformEditingId;
+        editingLongformEntryId=null;delete longformInput.dataset.longformEditingId;
         saveLongformEntry.textContent='Save thought';
-        longformInput.innerHTML='';
-        longformImageUrl.value='';longformLinkUrl.value='';
-        document.getElementById('longformTitleInput').value='';
-        longformDate.value=makeLocalIsoDate();
-        longformSectionChoice.value=LONGFORM_UNSORTED;
-        saveLongformSections(false);
-        saveLongformState(false);
+        longformInput.innerHTML='';titleField.value='';
+        composerAttachments=attach.empty();composerAttachmentController.refresh();attachmentsDetails.open=false;
+        longformDate.value=makeLocalIsoDate();longformSectionChoice.value=LONGFORM_UNSORTED;
+        window.PILongformDraft?.clear?.();
         localStorage.removeItem('pi-longform-draft-v1');
         renderLongformEntries();showSaved();longformInput.focus();
     }
+
+    composerAttachmentController=attach.mount(composerAttachmentsRoot,{
+        get:()=>composerAttachments,
+        set:next=>setComposerAttachments(next),
+        onBusy:busy=>{attachmentsDetails.open=true;saveLongformEntry.disabled=busy;}
+    });
+    longformInput.addEventListener('paste',composerAttachmentController.paste,true);
+    document.getElementById('longformTitleInput').addEventListener('paste',composerAttachmentController.paste,true);
 
     populateLongformCategoryUi();
     populateLongformSectionChoice(false);
@@ -9390,74 +9409,37 @@ if (document.getElementById("neopetsApp")) {
 
     function bindLongformDraft() {
         if (!document.getElementById("longformApp")) return;
-        const title = document.getElementById("longformTitleInput");
-        const body = document.getElementById("longformInput");
-        const category = document.getElementById("longformCategory");
-        const section = document.getElementById("longformSectionChoice");
-        const date = document.getElementById("longformDate");
-        const image = document.getElementById("longformImageUrl");
-        const link = document.getElementById("longformLinkUrl");
-        const save = document.getElementById("saveLongformEntry");
-        if (!title || !body || !save) return;
-
-        const status = document.createElement("span");
-        status.className = "pi-draft-status";
-        status.textContent = "draft autosave on";
-        document.querySelector(".longform-submit-note")?.append(" · ", status);
-
-        const draft = jsonRead(PI_KEYS.draftKey, null);
-        if (draft && typeof draft === "object") {
-            if (!title.value && draft.title) title.value = draft.title;
-            if (!body.innerText.trim() && draft.html) body.innerHTML = draft.html;
-            if (category && draft.category && [...category.options].some(option => option.value === draft.category)) category.value = draft.category;
-            if (section && draft.section && [...section.options].some(option=>option.value===draft.section)) section.value=draft.section;
-            if (date && draft.date) date.value = draft.date;
-            if (image && draft.imageUrl) image.value = draft.imageUrl;
-            if (link && draft.linkUrl) link.value = draft.linkUrl;
-            if (draft.title || draft.text) status.textContent = "restored autosaved draft";
+        const title=document.getElementById("longformTitleInput"),body=document.getElementById("longformInput");
+        const category=document.getElementById("longformCategory"),section=document.getElementById("longformSectionChoice"),date=document.getElementById("longformDate");
+        const composer=window.PILongformComposer,attachments=window.PILongformAttachments;
+        if(!title||!body||!composer||!attachments)return;
+        const status=document.createElement('span');status.className='pi-draft-status';status.textContent='draft autosave on';
+        document.querySelector(".longform-submit-note")?.append(" · ",status);
+        const draft=jsonRead(PI_KEYS.draftKey,null);
+        if(draft&&typeof draft==='object'){
+            if(!title.value&&draft.title)title.value=draft.title;
+            if(!body.innerText.trim()&&draft.html)body.innerHTML=window.PIInlineRich?.cleanHTML(draft.html)||draft.html;
+            if(category&&draft.category&&[...category.options].some(o=>o.value===draft.category))category.value=draft.category;
+            if(section&&draft.section&&[...section.options].some(o=>o.value===draft.section))section.value=draft.section;
+            if(date&&draft.date)date.value=draft.date;
+            composer.restore(draft);
+            if(draft.title||draft.text||attachments.has(composer.get()))status.textContent='restored autosaved draft';
         }
-
-        let timer = null;
-        const writeDraft = () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-                const payload = {
-                    title: title.value,
-                    text: body.innerText,
-                    html: body.innerHTML,
-                    category: category?.value || "",
-                    section: section?.value || "__unsorted__",
-                    date: date?.value || localIsoDate(),
-                    imageUrl: image?.value || "",
-                    linkUrl: link?.value || "",
-                    updatedAt: new Date().toISOString()
-                };
-                if (!payload.title.trim() && !payload.text.trim() && !payload.imageUrl && !payload.linkUrl) {
-                    localStorage.removeItem(PI_KEYS.draftKey);
-                    status.textContent = "draft autosave on";
-                    return;
-                }
-                localStorage.setItem(PI_KEYS.draftKey, JSON.stringify(payload));
-                status.textContent = "draft autosaved ✓";
-            }, 220);
-        };
-        [title, body, category, section, date, image, link].filter(Boolean).forEach(field => {
-            field.addEventListener(field.tagName === "SELECT" || field.type === "date" ? "change" : "input", writeDraft);
-        });
-
-        const clearAfterSuccessfulSave = () => {
-            // Native Save handler clears a successfully saved draft; do not
-            // wipe the stored draft merely because the user clicked an empty Save.
-            if(!body.innerText.trim())return;
-            clearTimeout(timer);
-            setTimeout(()=>{
-                if(!body.innerText.trim()) {
-                    localStorage.removeItem(PI_KEYS.draftKey);
-                    status.textContent="draft cleared after save ✓";
-                }
-            },20);
-        };
-        save.addEventListener("click", clearAfterSuccessfulSave, true);
+        let timer=null;
+        function save(){
+            clearTimeout(timer);timer=null;
+            const payload={title:title.value,text:body.innerText,html:body.innerHTML,category:category?.value||'',section:section?.value||'__unsorted__',date:date?.value||localIsoDate(),editingId:composer.editingId(),updatedAt:new Date().toISOString()};
+            attachments.assign(payload,composer.get());
+            if(!payload.title.trim()&&!payload.text.trim()&&!attachments.has(payload.attachments)){
+                localStorage.removeItem(PI_KEYS.draftKey);status.textContent='draft autosave on';return;
+            }
+            localStorage.setItem(PI_KEYS.draftKey,JSON.stringify(payload));status.textContent='draft autosaved ✓';
+        }
+        function queue(){clearTimeout(timer);timer=setTimeout(()=>{try{save();}catch{status.textContent='Draft not saved — storage is full or unavailable.';}},220);}
+        [title,body,category,section,date].filter(Boolean).forEach(field=>field.addEventListener(field.tagName==='SELECT'||field.type==='date'?'change':'input',queue));
+        window.PILongformDraft={save,clear:()=>{clearTimeout(timer);timer=null;status.textContent='draft cleared after save ✓';}};
+        // Flush text edits when navigating away, but never recreate an already saved draft.
+        window.addEventListener('pagehide',()=>{if(timer!==null){try{save();}catch{}}});
     }
 
     function reorderNeopets() {

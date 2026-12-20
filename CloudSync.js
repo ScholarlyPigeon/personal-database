@@ -13,6 +13,40 @@ const cloudClient = window.supabase.createClient(
     SUPABASE_PUBLISHABLE_KEY
 );
 
+/* V31: private attachment access through the SAME signed-in Supabase client.
+   The app never writes image bytes/signed URLs into the synced JSON state.
+   Bucket and RLS policies are provisioned once by the owner (see README). */
+const LONGFORM_BUCKET = "pi-longform-images";
+const LONGFORM_MAX_BYTES = 6 * 1024 * 1024;
+const LONGFORM_TYPES = {"image/png":"png","image/jpeg":"jpg","image/webp":"webp","image/gif":"gif","image/avif":"avif"};
+async function attachmentUser() {
+    const {data,error}=await cloudClient.auth.getSession();
+    if(error || !data?.session?.user?.id) throw Error("Sign in to cloud sync before uploading or viewing private images.");
+    return data.session.user.id;
+}
+window.PILongformFiles = {
+    async upload(file) {
+        const extension=LONGFORM_TYPES[file?.type];
+        if(!extension)throw Error("Choose a PNG, JPEG, WebP, GIF or AVIF image.");
+        if(!file.size || file.size>LONGFORM_MAX_BYTES)throw Error("Images must be under 6 MB. Crop or resize this screenshot first.");
+        const user=await attachmentUser();
+        const id=crypto.randomUUID();
+        const path=user+"/"+id+"."+extension;
+        const {error}=await cloudClient.storage.from(LONGFORM_BUCKET).upload(path,file,{
+            contentType:file.type,upsert:false,cacheControl:"60"
+        });
+        if(error)throw Error("Could not upload the image. Check your private pi-longform-images bucket, image policies and connection. Nothing was added to the note.");
+        return path;
+    },
+    async download(path) {
+        const user=await attachmentUser();
+        if(typeof path!=="string" || !path.startsWith(user+"/") || !/^[a-f0-9-]+\/[a-zA-Z0-9-]+\.(png|jpg|jpeg|webp|gif|avif)$/i.test(path))throw Error("Image is outside your private folder.");
+        const {data,error}=await cloudClient.storage.from(LONGFORM_BUCKET).download(path);
+        if(error || !data)throw Error("Private image unavailable.");
+        return data;
+    }
+};
+
 const CLOUD_TABLE = "database_state"; // Existing Supabase table name retained for backward compatibility.
 
 /* =========================================================
@@ -538,6 +572,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     function userIsActivelyEditing() {
+        if(window.PILongformAttachments?.isUploading?.() || document.querySelector("[data-lf-uploading]"))return true;
         const element = document.activeElement;
 
         if (!element || element === document.body) {

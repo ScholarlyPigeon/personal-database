@@ -474,6 +474,12 @@
       if (!Array.isArray(entries)) throw new Error('Unexpected saved notes format');
       state=entries;
     }
+    if(sourceId==='longform' && targetId!=='longform' &&
+        ((rawItem.attachments?.links?.length||0)>1 || (rawItem.attachments?.images?.length||0)>1 ||
+         rawItem.attachments?.links?.some(x=>x.label!=='Linked reference') ||
+         rawItem.attachments?.images?.some(x=>x.kind==='storage'||x.caption))){
+      throw new Error('This thought has a resource collection. Leave it in Longform or move it to another Longform section; other pages do not yet support these attachments.');
+    }
     const payload = portable(sourceId, rawItem);
     // Preserve the CURRENT editor text rather than overwriting recent edits
     // with stale transfer metadata from an earlier move.
@@ -531,6 +537,7 @@
   }
   function transfer(source, targetId) {
     if (source.scope === targetId) return;
+    if(window.PILongformAttachments?.isUploading?.()){alert('Please wait for the image upload to finish.');return;}
     let rollback = null;
     try {
       if (source.scope==='home' && source.key!=='pi-focus-now-v1') {
