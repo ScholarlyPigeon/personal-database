@@ -1,0 +1,94 @@
+/* Enchanted Evergreen — the approved spruce wallpaper, frosted sage surfaces.
+   All overrides are scoped so the existing theme collection is untouched. */
+body[data-theme="enchanted-evergreen"] {
+  --bg:#e8f2e5; --bg-soft:#e2eedf;
+  --panel:#edf5e7; --panel-light:#f5faf1;
+  --plum:#806594; --plum-soft:#d6c9e2;
+  --teal:#448370; --teal-soft:#b2cdb4;
+  --blue:#4f789e; --blue-soft:#c9dfec;
+  --rose:#9c4055; --rose-soft:#f0cbd2;
+  --green:#52835a; --green-soft:#c9dfbf;
+  --orange:#9f7834; --orange-soft:#f1dfb8;
+  --coral:#b65e56; --cyan:#5697a2;
+  --text:#244b39; --muted:#3e634c; --faint:#59745f;
+  --border:#b2cdb4; --shadow:0 6px 18px #071f1660,inset 0 1px 0 #ffffff9c;
+  color:var(--text);color-scheme:light;
+  background:#10382b url("assets/enchanted-evergreen.webp") center center / cover no-repeat fixed;
+}
+body[data-theme="enchanted-evergreen"] :is(
+  .panel,.aq-panel,.aq-category,.board-tile,.link-strip,.current-strip,
+  .pi-workspace-panel,.pi-notes-section,.pi-focus-panel,
+  .planner-calendar,.planner-notes,.planner-day,.day-card,
+  .calendar-panel,.pattern-panel,.almanac-panel,.neo-card,.archive-section-block,
+  .tracking-section-block,.longform-library,.longform-composer,.longform-saved-section,
+  .longform-unsorted-zone,.alignment-library,.alignment-tiles,.alignment-composer,
+  .archive-v2-panel,.pi-current-folder,.alignment-folder,.alignment-list-zone
+):not(.pi-personal-colored) {
+  color:var(--text); border-color:var(--border);
+  background:var(--panel);box-shadow:var(--shadow);
+}
+body[data-theme="enchanted-evergreen"] :is(
+  .panel-header,.aq-panel-head,.aq-category-head,.pi-focus-head,
+  .pi-workspace-head,.pi-notes-section-head,.planner-heading,
+  .longform-library-head,.longform-composer-head,.longform-saved-section-head,
+  .longform-unsorted-head,.archive-v2-panel-head,.neo-field-header,
+  .almanac-panel-head,.alignment-section-header,.alignment-list-section-head,.pi-ws-section-head
+) {color:var(--text);border-color:var(--border);background:#d5e7d0;}
+body[data-theme="enchanted-evergreen"] :is(
+  .checklist-item,.pi-focus-item,.pi-compact-item,.planner-item,.planner-category,
+  .pi-ws-note,.pi-ws-subrow,.aq-card,.note,.pi-category-note,.alignment-note,
+  .longform-entry,.link-chip,.neo-dream-card,.almanac-item,.archive-entry
+):not(.pi-personal-colored):not([data-manual-accent="true"]) {
+  background:var(--panel-light);color:var(--text);border-color:var(--border);
+}
+body[data-theme="enchanted-evergreen"] :is(
+  input:not([type="checkbox"]):not([type="radio"]),textarea,select,
+  .longform-input,.aq-capture-rich-input,.pi-intranet-rich-editor
+) {background:var(--panel-light);color:var(--text);border-color:var(--border);caret-color:var(--text);}
+body[data-theme="enchanted-evergreen"] :is(
+  .theme-select,.small-button,.link-add-button,.ecosystem-menu > summary,
+  .pi-theme-menu > summary,.pi-tools-menu > summary,.pi-color-panel-menu > summary,
+  .aq-mini-button,.panel-collapse-toggle,.pi-popout-button,.pi-mini-icon,.alignment-icon
+) {color:var(--text);background:#d5e7d0;border-color:var(--border);text-shadow:none;}
+body[data-theme="enchanted-evergreen"] :is(
+  .ecosystem-menu-popover,.pi-tools-popover,.pi-cross-panel,.pi-item-tools-panel,
+  .pi-ws-menu-panel,.planner-item-actions,.planner-nested-options,
+  .planner-category-menu-actions,.pi-focus-tools-panel,.pi-v17-unified-menu,
+  .pi-nested-tools-menu,.alignment-floating-menu,.longform-card-tool-panel,
+  .pi-category-dialog,.link-editor,.pi-overlay-content,.pi-modal,dialog,
+  .pi-color-panel-tray,.pi-v23-actions-panel
+) {color:var(--text);background:var(--panel);border-color:var(--border);}
+body[data-theme="enchanted-evergreen"] :is(
+  .pi-cross-panel,.pi-item-tools-panel,.pi-ws-menu-panel,.pi-nested-tools-menu,
+  .planner-category-menu-actions,.planner-nested-options,.planner-item-actions,
+  .pi-focus-tools-panel,.longform-card-tool-panel,.pi-v23-actions-panel
+):popover-open,
+body[data-theme="enchanted-evergreen"] .pi-v17-unified-menu {
+  background:var(--panel)!important;color:var(--text)!important;border-color:var(--border)!important;
+}
+body[data-theme="enchanted-evergreen"] :is(.database-header,.aq-header,.page-header,.pi-header,
+  .longform-header,.alignment-header,.planner-header,.neo-header,.almanac-header,.patterns-header) h1 {
+  color:#f5faf1;text-shadow:0 2px 5px #062a1b,0 0 3px #062a1b;
+}
+body[data-theme="enchanted-evergreen"] :is(.sync-status,#saveStatus.saved) {
+  color:#f5faf1;text-shadow:0 1px 3px #062a1b,0 0 4px #062a1b;
+}
+body[data-theme="enchanted-evergreen"] .pi-mark {
+  background:#d5e7d0;border:1px solid #b2cdb4;color:var(--text);
+}
+body[data-theme="enchanted-evergreen"] .pi-intranet-heading {
+  background:#edf5e7;
+}
+body[data-theme="enchanted-evergreen"] .pi-intranet-sparkle {
+  color:var(--pi-intranet-stars-ink,#9c4055)!important;
+}
+body[data-theme="enchanted-evergreen"] .pi-intranet-link-cell {background:#d5e7d0;}
+body[data-theme="enchanted-evergreen"] :is(.add-button,.mini-add,.checklist-add,.aq-primary-button,.longform-save-button) {
+  background:#d5e7d0;color:#244b39;border-color:#94b699;
+}
+body[data-theme="enchanted-evergreen"] :is(input,textarea,select,button,[contenteditable]):focus-visible {
+  outline:2px solid #448370;outline-offset:2px;
+}
+@media(max-width:800px) and (orientation:portrait){
+  body[data-theme="enchanted-evergreen"] {background-attachment:fixed;background-position:center center;}
+}

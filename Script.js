@@ -459,6 +459,7 @@ const THEME_OPTIONS = [
     { value: "fieldnotes", label: "📓 Universal Field Notes", mode: "dark" },
     { value: "aurora", label: "🌌 Aurora", mode: "dark" },
     { value: "candy-jurassic", label: "🦕 Candy Jurassic", mode: "light" },
+    { value: "enchanted-evergreen", label: "🎄 Enchanted Evergreen", mode: "light" },
     { value: "windows", label: "🪟 windows", mode: "light" },
     { value: "y2k", label: "🖥️ Y2K Web Portal", mode: "dark" },
     { value: "fall2", label: "🍁 Fall 2", mode: "dark" },
@@ -3680,47 +3681,8 @@ if (document.getElementById("aquariumApp")) {
     }
 
     let aquariumState = loadAquariumState();
-    // V28: Aquarium stays on its canonical synced key. Any residual Longform
-    // entries are imported once by stable ID (never removed from Longform).
-    // This is intentionally idempotent across refreshed tabs/devices.
-    if (document.documentElement.classList.contains("aquarium-merged-page")) {
-        try {
-            const legacy = JSON.parse(localStorage.getItem("pi-longform-state-v1") || "null");
-            const names = JSON.parse(localStorage.getItem("pi-longform-titles-v1") || "{}");
-            const sections = JSON.parse(localStorage.getItem("pi-longform-sections-v1") || "null");
-            if (Array.isArray(legacy?.entries) && legacy.entries.length) {
-                if (!localStorage.getItem("pi-aquarium-before-longform-import-v1"))
-                    localStorage.setItem("pi-aquarium-before-longform-import-v1", JSON.stringify(aquariumState));
-                const known = new Set(aquariumState.cards.map(card => card.id));
-                const sectionNames = new Map((sections?.sections || []).map(row => [row.id, row.name]));
-                let imported = 0;
-                for (const entry of legacy.entries) {
-                    if (!entry || typeof entry.id !== 'string') continue;
-                    const id = 'longform-import-' + entry.id;
-                    if (known.has(id)) continue;
-                    const sectionId = sections?.assignments?.[entry.id];
-                    let destination = 'inbox';
-                    if (sectionId && sectionId !== '__unsorted__' && sectionNames.has(sectionId)) {
-                        const name = 'Longform · ' + sectionNames.get(sectionId);
-                        let folder = aquariumState.categories.find(cat => cat.name === name);
-                        if (!folder) {
-                            folder = {id:'longform-folder-'+sectionId, name, description:'Imported from Longform',
-                                accent:'plum', section:aquariumState.sections[0]?.id || 'surface'};
-                            if (!aquariumState.categories.some(cat => cat.id === folder.id)) aquariumState.categories.push(folder);
-                        }
-                        destination = folder.id;
-                    }
-                    aquariumState.cards.push({id, title:String(names?.[entry.id] || entry.title || entry.text || 'Untitled note').split('\n')[0].slice(0,180),
-                        text:String(entry.text || ''), html:String(entry.html || ''), zone:destination, kind:'thought',
-                        noteType:'category', collapsed:true, done:Boolean(entry.done),
-                        createdAt:entry.date ? entry.date+'T12:00:00' : entry.createdAt || nowStamp(),
-                        imageUrl:entry.imageUrl || '', linkUrl:entry.linkUrl || ''});
-                    known.add(id);imported++;
-                }
-                if (imported) localStorage.setItem(AQUARIUM_STORAGE_KEY, JSON.stringify(aquariumState));
-            }
-        } catch(error) { console.warn('Longform content left unchanged after import check:',error); }
-    }
+    // V30: Longform is independent again. Keep prior imported Aquarium copies,
+    // but never auto-copy new or moved Longform notes into Aquarium.
     let captureKind = aquariumState.kinds.find(kind => kind.id === "thought")?.id || aquariumState.kinds[0]?.id || "thought";
     let activeFilter = "all";
     let draggedCategoryId = null;
@@ -6519,6 +6481,7 @@ if (document.getElementById("longformApp")) {
             entries: entries
                 .filter(entry => entry && typeof entry.id === "string")
                 .map(entry => ({
+                    ...entry, // Keep transfer metadata and future fields intact.
                     id: entry.id,
                     text: typeof entry.text === "string"
                         ? entry.text
@@ -6533,7 +6496,7 @@ if (document.getElementById("longformApp")) {
                     imageUrl: typeof entry.imageUrl === "string" ? entry.imageUrl : "",
                     linkUrl: typeof entry.linkUrl === "string" ? entry.linkUrl : "",
                     pinned: Boolean(entry.pinned),
-                    accentOverride: ['teal','rose','plum','blue','green'].includes(entry.accentOverride) ? entry.accentOverride : ''
+                    accentOverride: ['teal','rose','plum','blue','green','gold','coral','cyan'].includes(entry.accentOverride) ? entry.accentOverride : ''
                 }))
         };
     }
@@ -6892,7 +6855,7 @@ if (document.getElementById("longformApp")) {
             const colorPicker = document.createElement('select');
             colorPicker.className = 'longform-note-color-picker';
             colorPicker.setAttribute('aria-label', 'Color for this saved thought');
-            [['','Theme default'],['teal','Teal'],['rose','Rose'],['plum','Plum'],['blue','Blue'],['green','Green']].forEach(([value,label])=>{
+            [['','Theme default'],['teal','Teal'],['rose','Rose'],['plum','Plum'],['blue','Blue'],['green','Green'],['gold','Gold'],['coral','Coral'],['cyan','Ice blue']].forEach(([value,label])=>{
                 const option = document.createElement('option');
                 option.value = value;
                 option.textContent = label;
@@ -6924,12 +6887,14 @@ if (document.getElementById("longformApp")) {
             archive.title = "Archive into Archive & Patterns";
             archive.addEventListener("click", () => {
                 const archived = archiveManualItem({
-                    text: entry.text,
+                    text: [String((JSON.parse(localStorage.getItem("pi-longform-titles-v1") || "{}"))[entry.id] || ""),entry.text].filter(Boolean).join("\n\n"),
                     source: "Longform",
                     context: categoryLabel(entry.category),
                     originalDate: entry.date,
                     createdAt: entry.createdAt,
                     metadata: {
+                        ...entry,
+                        title: (JSON.parse(localStorage.getItem("pi-longform-titles-v1") || "{}"))[entry.id] || "",
                         done: entry.done,
                         imageUrl: entry.imageUrl,
                         linkUrl: entry.linkUrl
@@ -7263,16 +7228,6 @@ if (document.getElementById("longformApp")) {
     function renderLongformEntries() {
         longformList.innerHTML = "";
 
-        const liveIds = new Set(longformState.entries.map(entry => entry.id));
-        let sectionStateChanged = false;
-        Object.keys(longformSections.assignments).forEach(entryId => {
-            if (!liveIds.has(entryId)) {
-                delete longformSections.assignments[entryId];
-                sectionStateChanged = true;
-            }
-        });
-        if (sectionStateChanged) saveLongformSections(false);
-
         const visible = longformState.entries
             .filter(entry => (
                 activeLongformFilter === "all" || entry.category === activeLongformFilter
@@ -7394,6 +7349,10 @@ if (document.getElementById("longformApp")) {
     });
 
     window.addEventListener("storage", event => {
+        if (event.key === LONGFORM_STORAGE_KEY) {
+            longformState = readLongformState();
+            renderLongformEntries();
+        }
         if (event.key === LONGFORM_CATEGORY_KEY) {
             longformCategories = readLongformCategories();
             if (!longformCategories.some(item => item.id === activeLongformFilter)) activeLongformFilter = "all";
@@ -7434,9 +7393,6 @@ if (document.getElementById("longformApp")) {
     });
     setTimeout(refreshLongformFromStorage, 1400);
 
-    saveLongformCategories(false);
-    saveLongformSections(false);
-    saveLongformState(false);
     renderLongformEntries();
 }
 
@@ -8321,7 +8277,7 @@ if (document.getElementById("neopetsApp")) {
         database: { role: "PLAN", note: "See what needs attention and where things currently stand.", href: "Database.html", label: "Planner", icon: "📗" },
         aquarium: { role: "CAPTURE", note: "Catch something before deciding what it needs to become.", href: "Aquarium.html", label: "Aquarium", icon: "🪼" },
         alignment: { role: "ALIGN", note: "Goals, mindset, grounding, and reflection together in one workspace.", href: "Alignment.html", label: "Alignment", icon: "✨" },
-        longform: { role: "THINK", note: "Give a thought enough room to become coherent.", href: "Aquarium.html", label: "Aquarium", icon: "✎" },
+        longform: { role: "THINK", note: "Give a thought enough room to become coherent.", href: "Longform.html", label: "Longform", icon: "📝" },
         archive: { role: "REVIEW", note: "Day archive, stored items, and a history of changes.", href: "Patterns.html", label: "Archive", icon: "🧭" },
         almanac: { role: "REFLECT", note: "Timeline, thoughtful writing, and organized notes.", href: "Almanac.html", label: "Timeline & Notes", icon: "◷" },
         neopets: { role: "PLAY", note: "Run the routine, then wander wherever Neopia calls.", href: "neopets.html", label: "Neopets", icon: "✦" }

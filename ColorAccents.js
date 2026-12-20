@@ -132,10 +132,10 @@
       '.planner-notes','.planner-calendar',
       '.aq-panel','.alignment-library','.alignment-tiles','.alignment-composer',
       '.longform-library','.longform-composer',
-      '.longform-saved-section','.archive-v2-panel'
+      '.longform-saved-section','.longform-unsorted-zone','.archive-v2-panel'
     ].join(',');
     document.querySelectorAll(surfaces).forEach((panel,i)=>{
-      const header=panel.querySelector(':scope > .panel-header, :scope > .pi-focus-head, :scope > .pi-workspace-head, :scope > .pi-notes-section-head, :scope > .planner-heading, :scope > .aq-panel-head, :scope > .longform-library-head, :scope > .longform-composer-head, :scope > .longform-saved-section-head, :scope > .archive-v2-panel-head');
+      const header=panel.querySelector(':scope > .panel-header, :scope > .pi-focus-head, :scope > .pi-workspace-head, :scope > .pi-notes-section-head, :scope > .planner-heading, :scope > .aq-panel-head, :scope > .longform-library-head, :scope > .longform-composer-head, :scope > .longform-saved-section-head, :scope > .longform-unsorted-head, :scope > .archive-v2-panel-head');
       if(!header)return;
       const page=location.pathname.split('/').pop() || 'home';
       const workspaceId=panel.matches('.pi-compass-capture-panel')?'compass-capture':
@@ -145,7 +145,7 @@
         panel.matches('.pi-workspace-panel')?
           ((panel.closest('.pi-reflections-page')?'timeline':'workspace')+'-'+
             [...panel.parentElement.children].indexOf(panel)) : '';
-      const id=panel.id || panel.dataset.collapsiblePanel || panel.dataset.collapsePanel ||
+      const id=panel.id || panel.dataset.collapsiblePanel || panel.dataset.collapsePanel || panel.dataset.longformSectionId ||
         workspaceId || 'section-'+i;
       const key='panel:'+page+':'+id;
       panel.dataset.piColorPanelId=page+':'+id;

@@ -304,6 +304,7 @@
   'use strict';
   const dests = [
     {id:'home', label:'Home Notes', key:'pi-database-notes-v1'},
+    {id:'longform', label:'Longform · Unsorted', key:'pi-longform-state-v1'},
     {id:'aquarium', label:'Aquarium Notes', key:'pi-aquarium-state-v3'},
     {id:'alignment', label:'Alignment Notes', key:'pi-compass-v1'},
     {id:'timeline', label:'Timeline Notes', key:'pi-reflections-notes-v1'},
@@ -373,7 +374,7 @@
     const rawHtml=window.PIInlineRich?.cleanHTML(item.html||restorableHtml||'')||'';
     const htmlText=rawHtml?safeText(rawHtml).trim():'';
     const freeform=!explicitTitle && (originalText.length>86 || originalText.includes('\n'));
-    const title=summaryTitle(explicitTitle || originalText || htmlText);
+    const title=explicitTitle || summaryTitle(originalText || htmlText);
     let body=explicitTitle ? (details||originalText||htmlText) :
       freeform ? (originalText||htmlText) : (details||'');
     // Cards from older releases sometimes hold their original body only in
@@ -428,8 +429,8 @@
       return {...common,...transfer,title:payload.title,text:payload.body||'',
         html:payload.html||esc(payload.body),expanded:!!payload.body,sectionId:first||'general'};
     }
-    if(targetId==='longform')return {...common,...transfer,text:payload.text,
-      html:payload.html||esc(payload.text),category:'misc',pinned:false};
+    if(targetId==='longform')return {...common,...transfer,text:payload.body||payload.text,
+      html:payload.html||esc(payload.body||payload.text),category:'misc',pinned:false};
     return {...common,...transfer,
       text:payload.kind==='note'&&payload.body?payload.title:payload.text,
       html:payload.html||esc(payload.text),
@@ -490,9 +491,10 @@
     try {
       const map=JSON.parse(priorColors||'{}');
       if(map && typeof map==='object' && !Array.isArray(map)){
-        const originalColor=map[(sourceId==='aquarium'?'aquarium:':'item:')+rawItem.id];
+        const originalColor=sourceId==='longform' ? (rawItem.accentOverride||'') : map[(sourceId==='aquarium'?'aquarium:':'item:')+rawItem.id];
         if(originalColor && ['plum','teal','blue','rose','green','gold','coral','cyan'].includes(originalColor)){
           map[(targetId==='aquarium'?'aquarium:':'item:')+payload.id]=originalColor;
+          if(targetId==='longform'){item.accentOverride=originalColor;localStorage.setItem(key,JSON.stringify(state));}
           localStorage.setItem(colorStorage,JSON.stringify(map));colorChanged=true;
         }
       }
@@ -501,15 +503,22 @@
     }
     // Saved Thoughts headings use a separate title map; the main text is still
     // stored on the entry so a missing title map cannot hide content.
-    let titleKey = null, oldTitles = null;
+    let titleKey = null, oldTitles = null, sectionKey = null, oldSections = null;
     if (targetId === 'longform') {
       titleKey = 'pi-longform-titles-v1';oldTitles=storage(titleKey);
+      sectionKey='pi-longform-sections-v1';oldSections=storage(sectionKey);
       try {
         const titles=getData(titleKey,{});titles[item.id]=payload.title;
         localStorage.setItem(titleKey,JSON.stringify(titles));
+        const sections=getData(sectionKey,{sections:[{id:'general',name:'General',collapsed:false}],assignments:{}});
+        if (!sections || !Array.isArray(sections.sections)) throw new Error('Unexpected Longform sections format');
+        sections.assignments={...(sections.assignments||{}),[item.id]:'__unsorted__'};
+        localStorage.setItem(sectionKey,JSON.stringify(sections));
       } catch (error) {
         if (before === null) localStorage.removeItem(key); else localStorage.setItem(key,before);
         if(colorChanged){if(priorColors===null)localStorage.removeItem(colorStorage);else localStorage.setItem(colorStorage,priorColors);}
+        if(oldTitles===null)localStorage.removeItem(titleKey);else localStorage.setItem(titleKey,oldTitles);
+        if(oldSections===null)localStorage.removeItem(sectionKey);else localStorage.setItem(sectionKey,oldSections);
         throw error;
       }
     }
@@ -517,6 +526,7 @@
       if (before === null) localStorage.removeItem(key);else localStorage.setItem(key,before);
       if(colorChanged){if(priorColors===null)localStorage.removeItem(colorStorage);else localStorage.setItem(colorStorage,priorColors);}
       if (titleKey) {if (oldTitles===null) localStorage.removeItem(titleKey);else localStorage.setItem(titleKey,oldTitles);}
+      if (sectionKey) {if (oldSections===null)localStorage.removeItem(sectionKey);else localStorage.setItem(sectionKey,oldSections);}
     };
   }
   function transfer(source, targetId) {

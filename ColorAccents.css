@@ -85,12 +85,12 @@ html body .aq-category.pi-personal-colored > .aq-category-head .aq-category-name
 html body .aq-category.pi-personal-colored > .aq-category-zone { background:transparent !important; }
 /* Major panel color menus, tucked in among header actions. */
 html body :is(.panel,.pi-workspace-panel,.pi-notes-section,.planner-notes,.planner-calendar,
- .aq-panel,.alignment-library,.alignment-tiles,.alignment-composer,.longform-library,.longform-composer,.longform-saved-section,.archive-v2-panel).pi-personal-colored[data-pi-color-panel-id] {
+ .aq-panel,.alignment-library,.alignment-tiles,.alignment-composer,.longform-library,.longform-composer,.longform-saved-section,.longform-unsorted-zone,.archive-v2-panel).pi-personal-colored[data-pi-color-panel-id] {
   background:color-mix(in srgb,var(--pi-personal-ink) 17%,var(--panel)) !important;
   border-color:color-mix(in srgb,var(--pi-personal-ink) 48%,var(--border)) !important;
 }
 html body :is(.panel,.pi-workspace-panel,.pi-notes-section,.planner-notes,.planner-calendar,
- .aq-panel,.alignment-library,.alignment-tiles,.alignment-composer,.longform-library,.longform-composer,.longform-saved-section,.archive-v2-panel).pi-personal-colored[data-pi-color-panel-id] > :is(.panel-header,.pi-focus-head,.pi-workspace-head,.pi-notes-section-head,.planner-heading,.aq-panel-head,.longform-library-head,.longform-composer-head,.longform-saved-section-head,.archive-v2-panel-head) {
+ .aq-panel,.alignment-library,.alignment-tiles,.alignment-composer,.longform-library,.longform-composer,.longform-saved-section,.longform-unsorted-zone,.archive-v2-panel).pi-personal-colored[data-pi-color-panel-id] > :is(.panel-header,.pi-focus-head,.pi-workspace-head,.pi-notes-section-head,.planner-heading,.aq-panel-head,.longform-library-head,.longform-composer-head,.longform-saved-section-head,.longform-unsorted-head,.archive-v2-panel-head) {
   background:color-mix(in srgb,var(--pi-personal-ink) 25%,var(--panel)) !important;
   color:var(--text) !important;
 }

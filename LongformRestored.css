@@ -1,0 +1,27 @@
+/* V30: scope layout corrections to the independent restored editor. */
+#longformApp .longform-section-note {display:none;}
+#longformApp .longform-library-head,#longformApp .longform-composer-head {
+  padding-block:6px;min-height:0;
+}
+#longformApp .longform-entry[data-accent="gold"]{--longform-custom-accent:var(--orange);}
+#longformApp .longform-entry[data-accent="coral"]{--longform-custom-accent:var(--coral,#df7e86);}
+#longformApp .longform-entry[data-accent="cyan"]{--longform-custom-accent:var(--cyan,#78cbd9);}
+#longformApp .longform-entry[data-manual-accent="true"]{
+  background:color-mix(in srgb,var(--longform-accent) 20%,var(--panel-light))!important;
+  border-left:4px solid var(--longform-accent)!important;
+}
+#longformApp .longform-unsorted-zone.pi-personal-colored {
+  background:color-mix(in srgb,var(--pi-personal-ink) 17%,var(--panel))!important;
+  border-color:color-mix(in srgb,var(--pi-personal-ink) 48%,var(--border))!important;
+}
+#longformApp .longform-unsorted-zone.pi-personal-colored > .longform-unsorted-head {
+  background:color-mix(in srgb,var(--pi-personal-ink) 25%,var(--panel))!important;
+}
+@media(max-width:760px){
+  html:has(#longformApp),html:has(#longformApp) body{height:auto!important;min-height:100%;overflow-y:auto!important;}
+  #longformApp{height:auto!important;min-height:100dvh;overflow:visible!important;}
+  #longformApp .longform-workspace{height:auto!important;display:flex!important;flex-direction:column!important;overflow:visible!important;}
+  #longformApp .longform-composer{order:-1;min-height:390px;overflow:visible!important;}
+  #longformApp .longform-input{min-height:230px;max-height:55vh;overflow:auto;}
+  #longformApp .longform-library,#longformApp .longform-list{max-height:none!important;height:auto!important;overflow-y:visible!important;}
+}
